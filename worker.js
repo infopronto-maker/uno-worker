@@ -1,9 +1,11 @@
+// UNO worker v2
 const SB='https://htnwqazenpsveduqdiej.supabase.co';
 const KEY='sb_publishable_ATsku3asLh0VnK8q6Xojzw_eCqYhJED';
 const APP='https://infopronto-maker.github.io/UNO/';
 const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const H={apikey:KEY,Authorization:'Bearer '+KEY};
 async function get(id){
-  const r=await fetch(SB+'/rest/v1/negocios?id=eq.'+encodeURIComponent(id)+'&select=name,cat,logo,val',{headers:{apikey:KEY,Authorization:'Bearer '+KEY}});
+  const r=await fetch(SB+'/rest/v1/negocios?id=eq.'+encodeURIComponent(id)+'&select=name,cat,logo,val',{headers:H});
   if(!r.ok)return null;
   const a=await r.json();
   return a[0]||null;
@@ -21,15 +23,29 @@ function href(k,v){
 const NAMES={wa:'WhatsApp',fb:'Facebook',ig:'Instagram',tt:'TikTok',yt:'YouTube',map:'Cómo llegar'};
 function links(val){
   const o=[];
-  Object.keys(NAMES).forEach(k=>{if(val[k])o.push({n:NAMES[k],u:k=='yt'?href('yt',val[k]):href(k,val[k])})});
+  Object.keys(NAMES).forEach(k=>{if(val[k])o.push({n:NAMES[k],u:href(k,val[k])})});
   (Array.isArray(val.ls)?val.ls:(val.ot?[{n:val.otn||'Enlace',u:val.ot}]:[])).forEach(l=>{if(l&&l.u)o.push({n:l.n||'Enlace',u:href('ot',l.u)})});
   return o;
 }
+const TXT={'Content-Type':'text/plain;charset=utf-8','Cache-Control':'public,max-age=3600'};
 export default {
   async fetch(req){
     const u=new URL(req.url);
     const p=u.pathname.split('/').filter(Boolean);
     if(!p.length)return Response.redirect(APP,302);
+    if(p[0]==='robots.txt'){
+      return new Response('User-agent: *\nAllow: /\nSitemap: '+u.origin+'/sitemap.xml\n',{headers:TXT});
+    }
+    if(p[0]==='llms.txt'){
+      const t='# UNO\n> UNO crea la página digital de un negocio con enlace único y QR. Cada página reúne el nombre, la categoría, la descripción y los enlaces del negocio (WhatsApp, redes sociales, cómo llegar).\n\n## Directorio\n- [Todas las páginas]('+u.origin+'/sitemap.xml): lista completa de negocios.\n\n## Formato\nCada negocio vive en '+u.origin+'/{id}, con datos estructurados schema.org (LocalBusiness) y los enlaces en texto.\n';
+      return new Response(t,{headers:TXT});
+    }
+    if(p[0]==='sitemap.xml'){
+      const r=await fetch(SB+'/rest/v1/negocios?select=id,created_at&order=created_at.desc&limit=1000',{headers:H});
+      const a=r.ok?await r.json():[];
+      const x='<?xml version="1.0" encoding="UTF-8"?><urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">'+a.map(n=>'<url><loc>'+esc(u.origin+'/'+encodeURIComponent(n.id))+'</loc><lastmod>'+esc(String(n.created_at||'').slice(0,10))+'</lastmod></url>').join('')+'</urlset>';
+      return new Response(x,{headers:{'Content-Type':'application/xml;charset=utf-8','Cache-Control':'public,max-age=3600'}});
+    }
     if(p[0]==='og'&&p[1]){
       const id=decodeURIComponent(p[1].replace(/\.jpg$/,''));
       const d=await get(id);
@@ -42,7 +58,7 @@ export default {
     }
     const id=decodeURIComponent(p[0]);
     const d=await get(id);
-    if(!d)return Response.redirect(APP,302);
+    if(!d)return new Response('<!doctype html><meta charset="utf-8"><title>UNO</title><p>No encontramos esa página. <a href="'+APP+'">Ir a UNO</a></p>',{status:404,headers:{'Content-Type':'text/html;charset=utf-8'}});
     const val=d.val||{};
     const desc=val.desc||(d.cat+' · Toda la información en un solo lugar');
     const page=u.origin+'/'+encodeURIComponent(id);
