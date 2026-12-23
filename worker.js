@@ -1,4 +1,4 @@
-// UNO worker v3
+// UNO worker v4
 const SB='https://htnwqazenpsveduqdiej.supabase.co';
 const KEY='sb_publishable_ATsku3asLh0VnK8q6Xojzw_eCqYhJED';
 const APP='https://infopronto-maker.github.io/UNO/';
@@ -7,12 +7,22 @@ const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;'
 const js=o=>JSON.stringify(o).replace(/</g,'\\u003c');
 const titulo=s=>String(s||'').split('-').map(p=>p.charAt(0).toUpperCase()+p.slice(1)).join(' ');
 const TXT={'Content-Type':'text/plain;charset=utf-8','Cache-Control':'public,max-age=3600'};
+const XML={'Content-Type':'application/xml;charset=utf-8','Cache-Control':'public,max-age=3600'};
 const PUB='estado=in.(verificado_fuentes,reclamado)&prueba=eq.false';
 const NAMES={wa:'WhatsApp',fb:'Facebook',ig:'Instagram',tt:'TikTok',yt:'YouTube',map:'Cómo llegar'};
 
 async function query(path){
   const r=await fetch(SB+'/rest/v1/'+path,{headers:H});
   return r.ok?await r.json():[];
+}
+async function todos(path){
+  let out=[];
+  for(let i=0;i<20;i++){
+    const a=await query(path+'&limit=1000&offset='+(i*1000));
+    out=out.concat(a);
+    if(a.length<1000)break;
+  }
+  return out;
 }
 async function get(id){
   return (await query('negocios?id=eq.'+encodeURIComponent(id)+'&select=name,cat,logo,val'))[0]||null;
@@ -33,6 +43,7 @@ function links(val){
   (Array.isArray(val.ls)?val.ls:(val.ot?[{n:val.otn||'Enlace',u:val.ot}]:[])).forEach(l=>{if(l&&l.u)o.push({n:l.n||'Enlace',u:href('ot',l.u)})});
   return o;
 }
+const HTMLH={'Content-Type':'text/html;charset=utf-8','Cache-Control':'public,max-age=300'};
 function html(o){
   const h='<!doctype html><html lang="es"><head><meta charset="utf-8"><title>'+esc(o.title)+' · UNO</title>'
     +'<meta name="viewport" content="width=device-width,initial-scale=1">'
@@ -48,10 +59,66 @@ function html(o){
     +'<body><h1>'+esc(o.name)+'</h1>'+o.text.filter(Boolean).map(t=>'<p>'+esc(t)+'</p>').join('')+'<ul>'
     +o.links.map(l=>'<li><a href="'+esc(l.u)+'">'+esc(l.n)+'</a></li>').join('')
     +'</ul></body></html>';
-  return new Response(h,{headers:{'Content-Type':'text/html;charset=utf-8','Cache-Control':'public,max-age=300'}});
+  return new Response(h,{headers:HTMLH});
+}
+function pagina(title,desc,page,body,ld){
+  const h='<!doctype html><html lang="es"><head><meta charset="utf-8"><title>'+esc(title)+' · UNO</title>'
+    +'<meta name="viewport" content="width=device-width,initial-scale=1">'
+    +'<meta name="description" content="'+esc(desc)+'">'
+    +'<link rel="canonical" href="'+esc(page)+'">'
+    +'<meta property="og:title" content="'+esc(title)+'">'
+    +'<meta property="og:description" content="'+esc(desc)+'">'
+    +'<meta property="og:url" content="'+esc(page)+'">'
+    +(ld?'<script type="application/ld+json">'+js(ld)+'</script>':'')
+    +'<style>body{font-family:-apple-system,sans-serif;max-width:640px;margin:0 auto;padding:20px;line-height:1.5}h1,a{color:#c8333a}li{margin:8px 0}</style></head>'
+    +'<body><h1>'+esc(title)+'</h1>'+body+'</body></html>';
+  return new Response(h,{headers:HTMLH});
 }
 function noExiste(){
   return new Response('<!doctype html><meta charset="utf-8"><title>UNO</title><p>No encontramos esa página. <a href="'+APP+'">Ir a UNO</a></p>',{status:404,headers:{'Content-Type':'text/html;charset=utf-8'}});
+}
+
+const ruta=l=>[l.pais,l.ciudad,l.slug].map(s=>encodeURIComponent(String(s).toLowerCase())).join('/');
+function ciudades(a){
+  const m={};
+  a.forEach(l=>{
+    const k=(l.pais+'/'+l.ciudad).toLowerCase();
+    m[k]=(m[k]||0)+1;
+  });
+  return Object.keys(m).sort().map(k=>({k,pais:k.split('/')[0],ciudad:k.split('/')[1],total:m[k]}));
+}
+const listaCiudades=(origin,c)=>'<ul>'+c.map(x=>'<li><a href="'+esc(origin+'/'+x.k)+'">'+esc(titulo(x.ciudad)+' ('+x.pais.toUpperCase()+')')+'</a> · '+x.total+'</li>').join('')+'</ul>';
+const deCiudad=(pais,ciudad,campos)=>todos('lugares?pais=ilike.'+pais+'&ciudad=ilike.'+ciudad+'&'+PUB+'&select='+campos+'&order=categoria.asc,nombre.asc,slug.asc');
+const todas=()=>todos('lugares?'+PUB+'&select=pais,ciudad,slug,verificado_en&order=pais.asc,ciudad.asc,slug.asc');
+
+function urlset(lista){
+  const url=x=>'<url><loc>'+esc(x.u)+'</loc>'+(x.f?'<lastmod>'+esc(String(x.f).slice(0,10))+'</lastmod>':'')+'</url>';
+  return new Response('<?xml version="1.0" encoding="UTF-8"?><urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">'+lista.map(url).join('')+'</urlset>',{headers:XML});
+}
+
+async function directorio(origin,pais){
+  let c=ciudades(await todas());
+  if(pais)c=c.filter(x=>x.pais===pais);
+  if(pais&&!c.length)return null;
+  const t=pais?'Directorio '+pais.toUpperCase():'Directorio';
+  return pagina(t,'Negocios por ciudad en UNO',origin+'/'+(pais||'directorio'),c.length?listaCiudades(origin,c):'<p>Todavía no hay fichas publicadas.</p>');
+}
+
+async function ciudadHtml(origin,pais,ciudad){
+  const a=await deCiudad(pais,ciudad,'pais,ciudad,slug,nombre,categoria,direccion');
+  if(!a.length)return noExiste();
+  const city=titulo(ciudad);
+  const g={};
+  a.forEach(l=>{(g[l.categoria]=g[l.categoria]||[]).push(l)});
+  const body=Object.keys(g).map(k=>'<h2>'+esc(k)+'</h2><ul>'+g[k].map(l=>'<li><a href="'+esc(origin+'/'+ruta(l))+'">'+esc(l.nombre)+'</a>'+(l.direccion?' · '+esc(l.direccion):'')+'</li>').join('')+'</ul>').join('');
+  const ld={'@context':'https://schema.org','@type':'ItemList',numberOfItems:a.length,itemListElement:a.map((l,i)=>({'@type':'ListItem',position:i+1,name:l.nombre,url:origin+'/'+ruta(l)}))};
+  return pagina('Negocios en '+city,a.length+' negocios en '+city+' con datos de contacto',origin+'/'+pais+'/'+ciudad,body,ld);
+}
+
+async function ciudadJson(origin,pais,ciudad){
+  const a=await deCiudad(pais,ciudad,'pais,ciudad,slug,nombre,categoria,direccion,telefonos,web,redes,lat,lng,estado,verificado_en');
+  const negocios=a.map(l=>({...l,url:origin+'/'+ruta(l)}));
+  return new Response(JSON.stringify({pais:pais.toUpperCase(),ciudad,total:negocios.length,negocios}),{status:a.length?200:404,headers:{'Content-Type':'application/json;charset=utf-8','Cache-Control':'public,max-age=3600','Access-Control-Allow-Origin':'*'}});
 }
 
 async function lugar(origin,pais,ciudad,slug){
@@ -83,24 +150,31 @@ async function lugar(origin,pais,ciudad,slug){
 export default {
   async fetch(req){
     const u=new URL(req.url);
+    const o=u.origin;
     const p=u.pathname.split('/').filter(Boolean);
     if(!p.length)return Response.redirect(APP,302);
     if(p[0]==='robots.txt'){
-      return new Response('User-agent: *\nAllow: /\nSitemap: '+u.origin+'/sitemap.xml\n',{headers:TXT});
+      return new Response('User-agent: *\nAllow: /\nSitemap: '+o+'/sitemap.xml\n',{headers:TXT});
     }
     if(p[0]==='llms.txt'){
-      const t='# UNO\n> UNO reúne en una sola página los datos de contacto de un negocio.\n\n## Directorio\n- [Todas las páginas]('+u.origin+'/sitemap.xml)\n\n## Formato\nCada ficha vive en '+u.origin+'/{pais}/{ciudad}/{negocio}, con datos schema.org (LocalBusiness) y la fecha de verificación.\n';
+      const t='# UNO\n> UNO reúne en una sola página los datos de contacto de un negocio.\n\n## Directorio\n- [Ciudades]('+o+'/directorio)\n- [Sitemap]('+o+'/sitemap.xml)\n\n## Formato\nCada ficha vive en '+o+'/{pais}/{ciudad}/{negocio}, con datos schema.org (LocalBusiness) y la fecha de verificación.\nLista de una ciudad en JSON: '+o+'/{pais}/{ciudad}.json\n';
       return new Response(t,{headers:TXT});
     }
     if(p[0]==='sitemap.xml'){
-      const a=await query('negocios?select=id,created_at&order=created_at.desc&limit=1000');
-      const b=await query('lugares?'+PUB+'&select=pais,ciudad,slug,verificado_en&limit=1000');
-      const url=(loc,f)=>'<url><loc>'+esc(loc)+'</loc>'+(f?'<lastmod>'+esc(String(f).slice(0,10))+'</lastmod>':'')+'</url>';
-      const x='<?xml version="1.0" encoding="UTF-8"?><urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">'
-        +a.map(n=>url(u.origin+'/'+encodeURIComponent(n.id),n.created_at)).join('')
-        +b.map(l=>url(u.origin+'/'+[l.pais,l.ciudad,l.slug].map(s=>encodeURIComponent(String(s).toLowerCase())).join('/'),l.verificado_en)).join('')
-        +'</urlset>';
-      return new Response(x,{headers:{'Content-Type':'application/xml;charset=utf-8','Cache-Control':'public,max-age=3600'}});
+      const c=ciudades(await todas());
+      const item=loc=>'<sitemap><loc>'+esc(loc)+'</loc></sitemap>';
+      const x='<?xml version="1.0" encoding="UTF-8"?><sitemapindex xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">'
+        +item(o+'/sitemap-paginas.xml')
+        +c.map(k=>item(o+'/'+k.k+'/sitemap.xml')).join('')
+        +'</sitemapindex>';
+      return new Response(x,{headers:XML});
+    }
+    if(p[0]==='sitemap-paginas.xml'){
+      const n=await todos('negocios?select=id,created_at&order=created_at.desc,id.asc');
+      const c=ciudades(await todas());
+      return urlset([{u:o+'/directorio'}]
+        .concat(c.map(x=>({u:o+'/'+x.k})))
+        .concat(n.map(x=>({u:o+'/'+encodeURIComponent(x.id),f:x.created_at}))));
     }
     if(p[0]==='og'&&p[1]){
       const d=await get(decodeURIComponent(p[1].replace(/\.jpg$/,'')));
@@ -109,17 +183,39 @@ export default {
       const bytes=Uint8Array.from(atob(m[1]),c=>c.charCodeAt(0));
       return new Response(bytes,{headers:{'Content-Type':'image/jpeg','Cache-Control':'public,max-age=300'}});
     }
-    if(p.length===3)return lugar(u.origin,p[0].toLowerCase(),p[1].toLowerCase(),p[2].toLowerCase());
+    if(p[0]==='directorio'&&p.length===1)return directorio(o,'');
+
+    const pais=p[0].toLowerCase();
+    const esPais=/^[a-z]{2}$/.test(pais);
+    if(p.length===2){
+      const json=/\.json$/i.test(p[1]);
+      const ciudad=p[1].toLowerCase().replace(/\.json$/,'');
+      if(!esPais||!/^[a-z0-9-]+$/.test(ciudad))return noExiste();
+      return json?ciudadJson(o,pais,ciudad):ciudadHtml(o,pais,ciudad);
+    }
+    if(p.length===3){
+      const ciudad=p[1].toLowerCase();
+      if(p[2]==='sitemap.xml'){
+        if(!esPais||!/^[a-z0-9-]+$/.test(ciudad))return noExiste();
+        const a=await deCiudad(pais,ciudad,'pais,ciudad,slug,verificado_en');
+        return urlset(a.map(l=>({u:o+'/'+ruta(l),f:l.verificado_en})));
+      }
+      return lugar(o,pais,ciudad,p[2].toLowerCase());
+    }
+    if(p.length===1&&esPais){
+      const r=await directorio(o,pais);
+      if(r)return r;
+    }
 
     const id=decodeURIComponent(p[0]);
     const d=await get(id);
     if(!d)return noExiste();
     const val=d.val||{};
     const desc=val.desc||(d.cat+' · Toda la información en un solo lugar');
-    const page=u.origin+'/'+encodeURIComponent(id);
+    const page=o+'/'+encodeURIComponent(id);
     const ls=links(val);
     return html({title:d.name,name:d.name,desc,page,hash:id,text:[d.cat,desc],links:ls,
-      img:/^data:image\/jpeg;base64,/.test(d.logo||'')?u.origin+'/og/'+encodeURIComponent(id)+'.jpg':'',
+      img:/^data:image\/jpeg;base64,/.test(d.logo||'')?o+'/og/'+encodeURIComponent(id)+'.jpg':'',
       ld:{'@context':'https://schema.org','@type':'LocalBusiness',name:d.name,description:desc,url:page,sameAs:ls.map(l=>l.u)}});
   }
 };
