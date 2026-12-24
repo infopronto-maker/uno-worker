@@ -1,4 +1,4 @@
-// UNO worker v9
+// UNO worker v10
 const SB='https://htnwqazenpsveduqdiej.supabase.co';
 const KEY='sb_publishable_ATsku3asLh0VnK8q6Xojzw_eCqYhJED';
 const APP='https://infopronto-maker.github.io/UNO/';
@@ -13,6 +13,7 @@ const HTMLH={'Content-Type':'text/html;charset=utf-8','Cache-Control':'public,ma
 const PUB='estado=in.(publicado,verificado_fuentes,reclamado)&prueba=eq.false';
 const NAMES={wa:'WhatsApp',fb:'Facebook',ig:'Instagram',tt:'TikTok',yt:'YouTube',map:'Cómo llegar'};
 const ICONOS={'Restaurantes y comida':'🍽️','Tiendas':'🛍️','Servicios':'🛠️','Salud':'🩺','Belleza y cuidado':'💆','Peluquería':'💇','Barbería':'💈','Uñas':'💅','Salón de belleza':'✨','Transporte y viajes':'🚗','Hospedaje':'🏨','Deporte y recreación':'⚽','Arte y entretenimiento':'🎭','Educación':'📚'};
+const TONOS={'Restaurantes y comida':['#ff8a3d','#d32f2f'],'Tiendas':['#ff6fa5','#b23a6f'],'Servicios':['#5b7cfa','#283593'],'Salud':['#35c3b0','#00695c'],'Belleza y cuidado':['#c77dff','#6a1b9a'],'Peluquería':['#ff7eb3','#7a3fa0'],'Barbería':['#4a78c2','#14213d'],'Uñas':['#ff8fab','#c2185b'],'Salón de belleza':['#f6a6c1','#8e44ad'],'Transporte y viajes':['#42a5f5','#0d47a1'],'Hospedaje':['#ffb74d','#bf5f00'],'Deporte y recreación':['#66bb6a','#1b5e20'],'Arte y entretenimiento':['#ab47bc','#311b92'],'Educación':['#ffca28','#e65100']};
 const POR=60;
 const CAMPOS='pais,ciudad,slug,nombre,categoria,direccion,telefonos,redes,estado';
 
@@ -82,7 +83,11 @@ const CSS='*{box-sizing:border-box}body{font-family:-apple-system,sans-serif;max
   +'.grid{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-top:12px}.grid a{display:block;background:#fff;border-radius:22px;padding:18px 14px;color:#0a0a2a;text-decoration:none;box-shadow:0 3px 14px #0001}'
   +'.grid i{display:block;font-style:normal;font-size:34px;margin-bottom:8px}.grid b{display:block;font-size:16px}.grid span{color:#5a5f7a;font-size:13px}'
   +'.card{display:flex;gap:14px;background:#fff;border-radius:22px;padding:14px;margin:12px 0;box-shadow:0 3px 14px #0001}'
-  +'.ini{flex:0 0 78px;height:78px;border-radius:18px;display:flex;align-items:center;justify-content:center;color:#fff;font-size:34px;font-weight:800}'
+  +'.img,.tapa{position:relative;overflow:hidden;display:flex;align-items:center;justify-content:center}'
+  +'.img:before,.tapa:before,.img:after,.tapa:after{content:"";position:absolute;border-radius:50%;background:#ffffff26}'
+  +'.img:before,.tapa:before{width:75%;aspect-ratio:1;top:-25%;right:-20%}.img:after,.tapa:after{width:55%;aspect-ratio:1;bottom:-22%;left:-14%}'
+  +'.img span,.tapa span{position:relative;z-index:1;line-height:1;filter:drop-shadow(0 4px 6px #0005)}'
+  +'.img{flex:0 0 86px;height:86px;border-radius:18px}.img span{font-size:42px}.tapa{height:180px;border-radius:24px}.tapa span{font-size:84px}'
   +'.info{flex:1;min-width:0}.info h2{font-size:21px;margin:0;overflow-wrap:anywhere}.info h2 a{color:#0a0a2a;text-decoration:none}.info p{margin:4px 0;color:#5a5f7a;font-size:14px}'
   +'.btn{display:inline-block;margin-top:8px;padding:10px 20px;border-radius:30px;background:#1fae45;color:#fff;font-weight:700;text-decoration:none}.pie{font-size:13px;color:#5a5f7a;margin-top:24px}'
   +'.ancho{display:block;text-align:center;font-size:17px;padding:14px}.gris{background:#fff;color:#0a0a2a;box-shadow:0 2px 10px #0001}details{margin-top:24px;font-size:14px;color:#5a5f7a}details button{margin-top:10px;border:0;border-radius:30px;padding:10px 20px;background:#0a0a2a;color:#fff}';
@@ -121,19 +126,18 @@ function noExiste(){
   return new Response('<!doctype html><meta charset="utf-8"><title>UNO</title><p>No encontramos esa página. <a href="/">Ir al directorio</a></p>',{status:404,headers:{'Content-Type':'text/html;charset=utf-8'}});
 }
 
-function inicial(n){
-  const colores=['#c8333a','#d9772b','#7a3fa0','#1f6fb2','#1f8a70','#b23a6f'];
-  const s=String(n||'?').trim();
-  return '<div class="ini" style="background:'+colores[(s.charCodeAt(0)||0)%colores.length]+'">'+esc(s.charAt(0).toUpperCase())+'</div>';
+function portadaCat(cat,clase){
+  const t=TONOS[cat]||['#8d99ae','#2b2d42'];
+  return '<div class="'+clase+'" role="img" aria-label="Ilustración: '+esc(cat)+'" style="background:linear-gradient(135deg,'+t[0]+','+t[1]+')"><span>'+(ICONOS[cat]||'🏪')+'</span></div>';
 }
 function tarjeta(origin,l,lugarTxt){
   const wa=whatsapp(l);
-  return '<div class="card">'+inicial(l.nombre)
+  return '<div class="card">'+portadaCat(l.categoria,'img')
     +'<div class="info"><h2><a href="'+esc(origin+'/'+ruta(l))+'">'+esc(l.nombre)+'</a>'+sello(l)+'</h2><p>'+esc(l.categoria)+(lugarTxt?' · '+esc(lugarTxt):'')+(l.direccion?' · 📍 '+esc(l.direccion):'')+'</p>'
     +(wa?'<a class="btn" href="'+esc(wa)+'">WhatsApp</a>':'')+'</div></div>';
 }
 const buscador=(accion,q,cat)=>'<form action="'+accion+'"><input name="q" type="search" placeholder="Buscar nombre o dirección" value="'+esc(q)+'">'+(cat?'<input type="hidden" name="cat" value="'+esc(cat)+'">':'')+'</form>';
-const PIE='<p class="pie">Datos de fuentes públicas. Solo las fichas con ✔ han sido verificadas. Cada negocio puede pedir corrección o retiro desde su ficha.</p>';
+const PIE='<p class="pie">Datos de fuentes públicas. Solo las fichas con ✔ han sido verificadas. Las imágenes son ilustraciones de la categoría. Cada negocio puede pedir corrección o retiro desde su ficha.</p>';
 function paginas(enlace,n,hay){
   return (n>1?'<a class="btn ancho gris" href="'+esc(enlace(n-1))+'">Anterior</a>':'')
     +(hay?'<a class="btn ancho gris" href="'+esc(enlace(n+1))+'">Ver más</a>':'');
@@ -276,11 +280,12 @@ async function lugar(origin,pais,ciudad,slug){
     telephone:tel||undefined,
     geo:l.lat!=null&&l.lng!=null?{'@type':'GeoCoordinates',latitude:l.lat,longitude:l.lng}:undefined,
     sameAs:ls.filter(x=>x.n!=='Cómo llegar'&&x.n!=='WhatsApp').map(x=>x.u)};
-  const body='<div class="card">'+inicial(l.nombre)+'<div class="info"><p><b>'+esc(l.categoria)+'</b>'+sello(l)+'</p>'
+  const body=portadaCat(l.categoria,'tapa')
+    +'<div class="card"><div class="info"><p><b>'+esc(l.categoria)+'</b>'+sello(l)+'</p>'
     +(l.direccion?'<p>📍 '+esc(l.direccion)+', '+esc(city)+'</p>':'')+(tel?'<p>📞 '+esc(tel)+'</p>':'')+'</div></div>'
     +ls.map(x=>'<a class="btn ancho'+(x.n==='WhatsApp'?'':' gris')+'" href="'+esc(x.u)+'">'+esc(x.n)+'</a>').join('')
     +(cel?'<a class="btn ancho gris" href="tel:+'+cel+'">Llamar</a>':'')
-    +'<p class="pie">'+esc(nota)+'</p>'
+    +'<p class="pie">'+esc(nota)+'. La imagen es una ilustración de la categoría.</p>'
     +'<details><summary>¿Es su negocio? Pida corrección o retiro</summary><form method="post"><p><input name="motivo" maxlength="500" placeholder="Qué hay que corregir o retirar" required></p><button>Enviar</button></form></details>'
     +'<p class="pie"><a href="/'+pais+'/'+ciudad+'">Ver más negocios en '+esc(city)+'</a></p>';
   return pagina(l.nombre,desc,page,body,ld);
