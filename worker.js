@@ -1,21 +1,23 @@
-// UNO worker v10
+// UNO worker v11
 const SB='https://htnwqazenpsveduqdiej.supabase.co';
 const KEY='sb_publishable_ATsku3asLh0VnK8q6Xojzw_eCqYhJED';
 const APP='https://infopronto-maker.github.io/UNO/';
+const IMG=APP+'img/';
 const H={apikey:KEY,Authorization:'Bearer '+KEY};
 const NOMBRE='Directorio Comercial Colombia';
 const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const js=o=>JSON.stringify(o).replace(/</g,'\\u003c');
 const titulo=s=>String(s||'').split('-').map(p=>p.charAt(0).toUpperCase()+p.slice(1)).join(' ');
+const clave=s=>String(s||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().replace(/[^a-z0-9]+/g,'-').replace(/^-|-$/g,'');
 const TXT={'Content-Type':'text/plain;charset=utf-8','Cache-Control':'public,max-age=3600'};
 const XML={'Content-Type':'application/xml;charset=utf-8','Cache-Control':'public,max-age=3600'};
 const HTMLH={'Content-Type':'text/html;charset=utf-8','Cache-Control':'public,max-age=300'};
 const PUB='estado=in.(publicado,verificado_fuentes,reclamado)&prueba=eq.false';
 const NAMES={wa:'WhatsApp',fb:'Facebook',ig:'Instagram',tt:'TikTok',yt:'YouTube',map:'Cómo llegar'};
-const ICONOS={'Restaurantes y comida':'🍽️','Tiendas':'🛍️','Servicios':'🛠️','Salud':'🩺','Belleza y cuidado':'💆','Peluquería':'💇','Barbería':'💈','Uñas':'💅','Salón de belleza':'✨','Transporte y viajes':'🚗','Hospedaje':'🏨','Deporte y recreación':'⚽','Arte y entretenimiento':'🎭','Educación':'📚'};
-const TONOS={'Restaurantes y comida':['#ff8a3d','#d32f2f'],'Tiendas':['#ff6fa5','#b23a6f'],'Servicios':['#5b7cfa','#283593'],'Salud':['#35c3b0','#00695c'],'Belleza y cuidado':['#c77dff','#6a1b9a'],'Peluquería':['#ff7eb3','#7a3fa0'],'Barbería':['#4a78c2','#14213d'],'Uñas':['#ff8fab','#c2185b'],'Salón de belleza':['#f6a6c1','#8e44ad'],'Transporte y viajes':['#42a5f5','#0d47a1'],'Hospedaje':['#ffb74d','#bf5f00'],'Deporte y recreación':['#66bb6a','#1b5e20'],'Arte y entretenimiento':['#ab47bc','#311b92'],'Educación':['#ffca28','#e65100']};
+const TONOS={'Comida':['#ff8a3d','#d32f2f'],'Tiendas':['#ff6fa5','#b23a6f'],'Servicios':['#5b7cfa','#283593'],'Salud':['#35c3b0','#00695c'],'Belleza':['#c77dff','#6a1b9a'],'Transporte':['#42a5f5','#0d47a1'],'Hospedaje':['#ffb74d','#bf5f00'],'Deporte':['#66bb6a','#1b5e20'],'Entretenimiento':['#ab47bc','#311b92'],'Educación':['#ffca28','#e65100'],'Mascotas':['#a1887f','#4e342e']};
 const POR=60;
-const CAMPOS='pais,ciudad,slug,nombre,categoria,direccion,telefonos,redes,estado';
+const MIN=5;
+const CAMPOS='pais,ciudad,slug,nombre,categoria,subcategoria,direccion,telefonos,redes,estado';
 
 async function query(path){
   const r=await fetch(SB+'/rest/v1/'+path,{headers:H});
@@ -75,23 +77,31 @@ async function ciudadesInfo(){
 }
 const conteos=()=>todos('conteos?select=pais,ciudad,categoria,total&order=pais,ciudad,categoria');
 
+function capas(cat,sub){
+  const t=TONOS[cat]||['#8d99ae','#2b2d42'];
+  const u=[];
+  if(cat&&sub)u.push('url('+IMG+clave(cat)+'-'+clave(sub)+'.jpg)');
+  if(cat)u.push('url('+IMG+clave(cat)+'.jpg)');
+  u.push('linear-gradient(135deg,'+t[0]+','+t[1]+')');
+  return u.join(',');
+}
+const casilla=(url,nombre,total,cat,sub)=>'<a href="'+esc(url)+'" style="background-image:linear-gradient(180deg,#0000 35%,#000b),'+capas(cat,sub)+'"><b>'+esc(nombre)+'</b><span>'+total+' negocios</span></a>';
+const portadaNeg=(l,clase)=>'<div class="'+clase+'" role="img" aria-label="Imagen de referencia" style="background-image:'+capas(l.categoria,l.subcategoria)+'"></div>';
+const imagenDe=cat=>cat?IMG+clave(cat)+'.jpg':'';
+
 const CSS='*{box-sizing:border-box}body{font-family:-apple-system,sans-serif;max-width:640px;margin:0 auto;padding:20px 16px;background:#f5f5f7;color:#0a0a2a;line-height:1.4}'
   +'.logo{color:#e3121f;font-weight:900;font-size:34px;text-decoration:none}h1{font-size:34px;line-height:1.1;margin:14px 0 8px;overflow-wrap:anywhere}h3{margin:22px 0 0;font-size:18px}a{color:#c8333a}'
   +'.sub{color:#5a5f7a;margin:0 0 14px}input{width:100%;padding:14px 18px;border:0;border-radius:30px;font-size:16px;box-shadow:0 2px 10px #0001}'
   +'.chips{display:flex;gap:8px;overflow-x:auto;padding:14px 0}.chips a{white-space:nowrap;border-radius:30px;padding:11px 18px;background:#fff;font-size:15px;font-weight:600;color:#0a0a2a;text-decoration:none;box-shadow:0 2px 10px #0001}'
   +'.chips a.on{background:linear-gradient(90deg,#f5001e,#ff6a1a);color:#fff}'
-  +'.grid{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-top:12px}.grid a{display:block;background:#fff;border-radius:22px;padding:18px 14px;color:#0a0a2a;text-decoration:none;box-shadow:0 3px 14px #0001}'
-  +'.grid i{display:block;font-style:normal;font-size:34px;margin-bottom:8px}.grid b{display:block;font-size:16px}.grid span{color:#5a5f7a;font-size:13px}'
+  +'.grid{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-top:12px}.grid a{display:flex;flex-direction:column;justify-content:flex-end;aspect-ratio:1;min-width:0;border-radius:22px;padding:14px;color:#fff;text-decoration:none;background-size:cover;background-position:center;box-shadow:0 4px 16px #0002}'
+  +'.grid b{font-size:18px;line-height:1.15;text-shadow:0 1px 4px #0009;overflow-wrap:anywhere}.grid span{font-size:13px;opacity:.9;text-shadow:0 1px 4px #0009}'
   +'.card{display:flex;gap:14px;background:#fff;border-radius:22px;padding:14px;margin:12px 0;box-shadow:0 3px 14px #0001}'
-  +'.img,.tapa{position:relative;overflow:hidden;display:flex;align-items:center;justify-content:center}'
-  +'.img:before,.tapa:before,.img:after,.tapa:after{content:"";position:absolute;border-radius:50%;background:#ffffff26}'
-  +'.img:before,.tapa:before{width:75%;aspect-ratio:1;top:-25%;right:-20%}.img:after,.tapa:after{width:55%;aspect-ratio:1;bottom:-22%;left:-14%}'
-  +'.img span,.tapa span{position:relative;z-index:1;line-height:1;filter:drop-shadow(0 4px 6px #0005)}'
-  +'.img{flex:0 0 86px;height:86px;border-radius:18px}.img span{font-size:42px}.tapa{height:180px;border-radius:24px}.tapa span{font-size:84px}'
+  +'.img,.tapa{background-size:cover;background-position:center}.img{flex:0 0 92px;height:92px;border-radius:18px}.tapa{height:200px;border-radius:24px}'
   +'.info{flex:1;min-width:0}.info h2{font-size:21px;margin:0;overflow-wrap:anywhere}.info h2 a{color:#0a0a2a;text-decoration:none}.info p{margin:4px 0;color:#5a5f7a;font-size:14px}'
   +'.btn{display:inline-block;margin-top:8px;padding:10px 20px;border-radius:30px;background:#1fae45;color:#fff;font-weight:700;text-decoration:none}.pie{font-size:13px;color:#5a5f7a;margin-top:24px}'
   +'.ancho{display:block;text-align:center;font-size:17px;padding:14px}.gris{background:#fff;color:#0a0a2a;box-shadow:0 2px 10px #0001}details{margin-top:24px;font-size:14px;color:#5a5f7a}details button{margin-top:10px;border:0;border-radius:30px;padding:10px 20px;background:#0a0a2a;color:#fff}';
-function pagina(title,desc,page,body,ld){
+function pagina(title,desc,page,body,ld,img){
   const h='<!doctype html><html lang="es"><head><meta charset="utf-8"><title>'+esc(title)+' · UNO</title>'
     +'<meta name="viewport" content="width=device-width,initial-scale=1">'
     +'<meta name="description" content="'+esc(desc)+'">'
@@ -100,6 +110,7 @@ function pagina(title,desc,page,body,ld){
     +'<meta property="og:title" content="'+esc(title)+'">'
     +'<meta property="og:description" content="'+esc(desc)+'">'
     +'<meta property="og:url" content="'+esc(page)+'">'
+    +(img?'<meta property="og:image" content="'+esc(img)+'">':'')
     +(ld?'<script type="application/ld+json">'+js(ld)+'</script>':'')
     +'<style>'+CSS+'</style></head>'
     +'<body><a class="logo" href="/">UNO</a><h1>'+esc(title)+'</h1>'+body+'</body></html>';
@@ -126,18 +137,15 @@ function noExiste(){
   return new Response('<!doctype html><meta charset="utf-8"><title>UNO</title><p>No encontramos esa página. <a href="/">Ir al directorio</a></p>',{status:404,headers:{'Content-Type':'text/html;charset=utf-8'}});
 }
 
-function portadaCat(cat,clase){
-  const t=TONOS[cat]||['#8d99ae','#2b2d42'];
-  return '<div class="'+clase+'" role="img" aria-label="Ilustración: '+esc(cat)+'" style="background:linear-gradient(135deg,'+t[0]+','+t[1]+')"><span>'+(ICONOS[cat]||'🏪')+'</span></div>';
-}
 function tarjeta(origin,l,lugarTxt){
   const wa=whatsapp(l);
-  return '<div class="card">'+portadaCat(l.categoria,'img')
-    +'<div class="info"><h2><a href="'+esc(origin+'/'+ruta(l))+'">'+esc(l.nombre)+'</a>'+sello(l)+'</h2><p>'+esc(l.categoria)+(lugarTxt?' · '+esc(lugarTxt):'')+(l.direccion?' · 📍 '+esc(l.direccion):'')+'</p>'
+  const tipo=l.subcategoria&&l.subcategoria!=='Otros'?l.subcategoria:l.categoria;
+  return '<div class="card">'+portadaNeg(l,'img')
+    +'<div class="info"><h2><a href="'+esc(origin+'/'+ruta(l))+'">'+esc(l.nombre)+'</a>'+sello(l)+'</h2><p>'+esc(tipo)+(lugarTxt?' · '+esc(lugarTxt):'')+(l.direccion?' · 📍 '+esc(l.direccion):'')+'</p>'
     +(wa?'<a class="btn" href="'+esc(wa)+'">WhatsApp</a>':'')+'</div></div>';
 }
-const buscador=(accion,q,cat)=>'<form action="'+accion+'"><input name="q" type="search" placeholder="Buscar nombre o dirección" value="'+esc(q)+'">'+(cat?'<input type="hidden" name="cat" value="'+esc(cat)+'">':'')+'</form>';
-const PIE='<p class="pie">Datos de fuentes públicas. Solo las fichas con ✔ han sido verificadas. Las imágenes son ilustraciones de la categoría. Cada negocio puede pedir corrección o retiro desde su ficha.</p>';
+const buscador=(accion,q,ocultos)=>'<form action="'+accion+'"><input name="q" type="search" placeholder="Buscar nombre o dirección" value="'+esc(q)+'">'+Object.entries(ocultos||{}).filter(x=>x[1]).map(x=>'<input type="hidden" name="'+x[0]+'" value="'+esc(x[1])+'">').join('')+'</form>';
+const PIE='<p class="pie">Datos de fuentes públicas. Solo las fichas con ✔ han sido verificadas. Las imágenes son de referencia. Cada negocio puede pedir corrección o retiro desde su ficha.</p>';
 function paginas(enlace,n,hay){
   return (n>1?'<a class="btn ancho gris" href="'+esc(enlace(n-1))+'">Anterior</a>':'')
     +(hay?'<a class="btn ancho gris" href="'+esc(enlace(n+1))+'">Ver más</a>':'');
@@ -168,11 +176,11 @@ async function portada(origin,params){
     const slug=k.split('/')[1];
     const d=(info[slug]||{}).departamento||'Otras ciudades';
     total+=por[k];
-    (deps[d]=deps[d]||[]).push({k,nombre:nombre(slug),total:por[k]});
+    (deps[d]=deps[d]||[]).push({k,slug,nombre:nombre(slug),total:por[k]});
   });
   const suma=d=>deps[d].reduce((s,c)=>s+c.total,0);
   const orden=Object.keys(deps).sort((a,b)=>suma(b)-suma(a));
-  const bloques=orden.map(d=>'<h3>'+esc(d)+'</h3><div class="grid">'+deps[d].sort((a,b)=>b.total-a.total).map(c=>'<a href="/'+esc(c.k)+'"><i>📍</i><b>'+esc(c.nombre)+'</b><span>'+c.total+' negocios</span></a>').join('')+'</div>').join('');
+  const bloques=orden.map(d=>'<h3>'+esc(d)+'</h3><div class="grid">'+deps[d].sort((a,b)=>b.total-a.total).map(c=>casilla('/'+c.k,c.nombre,c.total,'Ciudad',c.slug)).join('')+'</div>').join('');
   const ld={'@context':'https://schema.org','@type':'WebSite',name:NOMBRE,url:origin+'/',potentialAction:{'@type':'SearchAction',target:origin+'/?q={q}','query-input':'required name=q'}};
   return pagina(NOMBRE,total+' negocios en las principales ciudades de Colombia',origin+'/',
     '<p class="sub">'+total+' negocios</p>'+buscador('/','')+(bloques||'<p>Todavía no hay fichas publicadas.</p>')
@@ -180,48 +188,81 @@ async function portada(origin,params){
 }
 
 async function ciudadHtml(origin,pais,ciudad,params){
-  const filas=await query('conteos?pais=eq.'+pais+'&ciudad=eq.'+ciudad+'&select=categoria,total');
+  const filas=await todos('conteos2?pais=eq.'+pais+'&ciudad=eq.'+ciudad+'&select=categoria,subcategoria,total&order=categoria,subcategoria');
   if(!filas.length)return noExiste();
   const info=await ciudadesInfo();
   const city=(info[ciudad]||{}).nombre||titulo(ciudad);
-  const cuenta={};
-  filas.forEach(f=>{cuenta[f.categoria]=f.total});
+  const cuenta={},subs={};
+  let total=0;
+  filas.forEach(f=>{
+    cuenta[f.categoria]=(cuenta[f.categoria]||0)+f.total;
+    (subs[f.categoria]=subs[f.categoria]||{})[f.subcategoria]=f.total;
+    total+=f.total;
+  });
   const cats=Object.keys(cuenta).sort((a,b)=>cuenta[b]-cuenta[a]);
-  const total=cats.reduce((s,c)=>s+cuenta[c],0);
   const cat=cuenta[params.get('cat')]?params.get('cat'):'';
   const q=limpiaQ(params.get('q'));
   const n=numPag(params);
   const ruta0='/'+pais+'/'+ciudad;
-  const enlace=(c,p)=>{
-    const s=new URLSearchParams();
-    if(c)s.set('cat',c);
-    if(q)s.set('q',q);
-    if(p>1)s.set('p',p);
-    const t=s.toString();
+
+  const grupos={},chicas=[];
+  if(cat){
+    let resto=0;
+    Object.entries(subs[cat]).forEach(([s,t])=>{
+      if(s!=='Otros'&&t>=MIN)grupos[s]=t;
+      else{chicas.push(s);resto+=t}
+    });
+    if(resto)grupos['Otros']=resto;
+  }
+  const nombres=Object.keys(grupos).sort((a,b)=>(a==='Otros')-(b==='Otros')||grupos[b]-grupos[a]);
+  const pedida=params.get('sub');
+  const sub=cat&&(grupos[pedida]||pedida==='todos')?pedida:'';
+
+  const enlace=(c,s,p)=>{
+    const x=new URLSearchParams();
+    if(c)x.set('cat',c);
+    if(s)x.set('sub',s);
+    if(q)x.set('q',q);
+    if(p>1)x.set('p',p);
+    const t=x.toString();
     return ruta0+(t?'?'+t:'');
   };
+  const itemList=a=>({'@context':'https://schema.org','@type':'ItemList',itemListElement:a.map((x,i)=>({'@type':'ListItem',position:i+1,name:x[0],url:x[1]}))});
 
   if(!cat&&!q){
-    const casillas='<div class="grid">'+cats.map(c=>'<a href="'+esc(enlace(c,1))+'"><i>'+(ICONOS[c]||'🏪')+'</i><b>'+esc(c)+'</b><span>'+cuenta[c]+' negocios</span></a>').join('')+'</div>';
-    const ldc={'@context':'https://schema.org','@type':'ItemList',itemListElement:cats.map((c,i)=>({'@type':'ListItem',position:i+1,name:c+' en '+city,url:origin+enlace(c,1)}))};
-    return pagina('Negocios en '+city,total+' negocios en '+city+' por categoría',origin+ruta0,
-      '<p class="sub"><a href="/">‹ Colombia</a> · '+total+' negocios</p>'+buscador(ruta0,'')+casillas+PIE,ldc);
+    const body='<p class="sub"><a href="/">‹ Colombia</a> · '+total+' negocios</p>'+buscador(ruta0,'')
+      +'<div class="grid">'+cats.map(c=>casilla(ruta0+'?cat='+encodeURIComponent(c),c,cuenta[c],c)).join('')+'</div>'+PIE;
+    return pagina('Negocios en '+city,total+' negocios en '+city+' por categoría',origin+ruta0,body,
+      itemList(cats.map(c=>[c+' en '+city,origin+enlace(c)])),imagenDe(cats[0]));
+  }
+  if(cat&&!sub&&!q&&nombres.length>1){
+    const body='<p class="sub"><a href="'+ruta0+'">‹ Categorías</a> · '+cuenta[cat]+' negocios</p>'+buscador(ruta0,'',{cat})
+      +'<div class="grid">'+nombres.map(s=>casilla(enlace(cat,s),s,grupos[s],cat,s)).join('')+'</div>'
+      +'<a class="btn ancho gris" href="'+esc(enlace(cat,'todos'))+'">Ver todos</a>'+PIE;
+    return pagina(cat+' en '+city,cuenta[cat]+' negocios de '+cat.toLowerCase()+' en '+city,origin+enlace(cat),body,
+      itemList(nombres.map(s=>[s+' en '+city,origin+enlace(cat,s)])),imagenDe(cat));
   }
 
   let f='lugares?pais=eq.'+pais+'&ciudad=eq.'+ciudad+'&'+PUB;
   if(cat)f+='&categoria=eq.'+encodeURIComponent(cat);
+  if(sub&&sub!=='todos'){
+    const l=sub==='Otros'?chicas:[sub];
+    f+='&subcategoria=in.('+l.map(s=>encodeURIComponent('"'+s+'"')).join(',')+')';
+  }
   if(q)f+=filtroQ(q);
   const a=await lista60(f,n);
   const lista=a.slice(0,POR);
-  const chip=c=>'<a'+(c===cat?' class="on"':'')+' href="'+esc(enlace(c,1))+'">'+esc(c)+'</a>';
-  const body=(cat?'<p class="sub">'+cuenta[cat]+' negocios</p>':'')
-    +buscador(ruta0,q,cat)
-    +'<div class="chips"><a href="'+ruta0+'">‹ Categorías</a>'+(cat?chip(cat):'')+cats.filter(c=>c!==cat).map(chip).join('')+'</div>'
+  const chips=cat
+    ?'<a href="'+esc(nombres.length>1?ruta0+'?cat='+encodeURIComponent(cat):ruta0)+'">‹ Volver</a>'
+      +(nombres.length>1?nombres.map(s=>'<a'+(s===sub?' class="on"':'')+' href="'+esc(enlace(cat,s))+'">'+esc(s)+'</a>').join(''):'')
+    :'<a href="'+ruta0+'">‹ Categorías</a>';
+  const body=buscador(ruta0,q,{cat,sub})+'<div class="chips">'+chips+'</div>'
     +(lista.length?lista.map(l=>tarjeta(origin,l)).join(''):'<p>No hay resultados.</p>')
-    +paginas(p=>enlace(cat,p),n,a.length>POR)+PIE;
-  const ld={'@context':'https://schema.org','@type':'ItemList',itemListElement:lista.map((l,i)=>({'@type':'ListItem',position:(n-1)*POR+i+1,name:l.nombre,url:origin+'/'+ruta(l)}))};
-  const t=(cat||'Resultados')+' en '+city;
-  return pagina(t,t+' con datos de contacto',origin+enlace(cat,n),body,ld);
+    +paginas(p=>enlace(cat,sub,p),n,a.length>POR)+PIE;
+  const nombreSub=sub&&sub!=='todos'&&sub!=='Otros'?sub:cat;
+  const t=(nombreSub||'Resultados')+' en '+city;
+  return pagina(t,t+' con datos de contacto',origin+enlace(cat,sub,n),body,
+    itemList(lista.map(l=>[l.nombre,origin+'/'+ruta(l)])),imagenDe(cat));
 }
 
 const deCiudad=(pais,ciudad,campos)=>todos('lugares?pais=eq.'+pais+'&ciudad=eq.'+ciudad+'&'+PUB+'&select='+campos+'&order=slug.asc');
@@ -232,7 +273,7 @@ function urlset(lista){
 }
 
 async function ciudadJson(origin,pais,ciudad){
-  const a=await deCiudad(pais,ciudad,'pais,ciudad,slug,nombre,categoria,direccion,telefonos,web,redes,lat,lng,estado,verificado_en');
+  const a=await deCiudad(pais,ciudad,'pais,ciudad,slug,nombre,categoria,subcategoria,direccion,telefonos,web,redes,lat,lng,estado,verificado_en');
   const negocios=a.map(l=>({...l,verificado:verificado(l),url:origin+'/'+ruta(l)}));
   return new Response(JSON.stringify({pais:pais.toUpperCase(),ciudad,total:negocios.length,negocios}),{status:a.length?200:404,headers:{'Content-Type':'application/json;charset=utf-8','Cache-Control':'public,max-age=3600','Access-Control-Allow-Origin':'*'}});
 }
@@ -271,7 +312,8 @@ async function lugar(origin,pais,ciudad,slug){
   if(l.web)ls.push({n:'Sitio web',u:href('ot',l.web)});
   const cel=celular(l);
   const tel=cel?'+'+cel:(l.telefonos||[])[0];
-  const desc=l.categoria+' en '+city+(l.direccion?' · '+l.direccion:'');
+  const tipo=l.subcategoria&&l.subcategoria!=='Otros'?l.subcategoria:l.categoria;
+  const desc=tipo+' en '+city+(l.direccion?' · '+l.direccion:'');
   const fecha=String(l.verificado_en||'').slice(0,10);
   const nota=verificado(l)?'Datos verificados con fuentes'+(fecha?' ('+fecha+')':'')
     :l.estado==='reclamado'?'Publicado por el negocio':'Datos de fuente pública, sin verificar';
@@ -280,15 +322,15 @@ async function lugar(origin,pais,ciudad,slug){
     telephone:tel||undefined,
     geo:l.lat!=null&&l.lng!=null?{'@type':'GeoCoordinates',latitude:l.lat,longitude:l.lng}:undefined,
     sameAs:ls.filter(x=>x.n!=='Cómo llegar'&&x.n!=='WhatsApp').map(x=>x.u)};
-  const body=portadaCat(l.categoria,'tapa')
-    +'<div class="card"><div class="info"><p><b>'+esc(l.categoria)+'</b>'+sello(l)+'</p>'
+  const body=portadaNeg(l,'tapa')
+    +'<div class="card"><div class="info"><p><b>'+esc(tipo)+'</b>'+sello(l)+'</p>'
     +(l.direccion?'<p>📍 '+esc(l.direccion)+', '+esc(city)+'</p>':'')+(tel?'<p>📞 '+esc(tel)+'</p>':'')+'</div></div>'
     +ls.map(x=>'<a class="btn ancho'+(x.n==='WhatsApp'?'':' gris')+'" href="'+esc(x.u)+'">'+esc(x.n)+'</a>').join('')
     +(cel?'<a class="btn ancho gris" href="tel:+'+cel+'">Llamar</a>':'')
-    +'<p class="pie">'+esc(nota)+'. La imagen es una ilustración de la categoría.</p>'
+    +'<p class="pie">'+esc(nota)+'. La imagen es de referencia, no es del local.</p>'
     +'<details><summary>¿Es su negocio? Pida corrección o retiro</summary><form method="post"><p><input name="motivo" maxlength="500" placeholder="Qué hay que corregir o retirar" required></p><button>Enviar</button></form></details>'
     +'<p class="pie"><a href="/'+pais+'/'+ciudad+'">Ver más negocios en '+esc(city)+'</a></p>';
-  return pagina(l.nombre,desc,page,body,ld);
+  return pagina(l.nombre,desc,page,body,ld,imagenDe(l.categoria));
 }
 
 export default {
