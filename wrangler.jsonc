@@ -1,5 +1,5 @@
 {
   "name": "uno",
-  "main": "worker.js",
+  "main": "google.js",
   "compatibility_date": "2026-12-01"
 }
