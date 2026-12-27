@@ -1,11 +1,13 @@
-// ficha.js: diseño de la ficha con dos caras (persona e IA). Envuelve google.js
+// ficha.js: ficha con dos caras. Lee de Supabase o de archivos en GitHub. Envuelve google.js
 import base from './google.js';
 
 const SB='https://htnwqazenpsveduqdiej.supabase.co';
 const KEY='sb_publishable_ATsku3asLh0VnK8q6Xojzw_eCqYhJED';
 const IMG='https://infopronto-maker.github.io/UNO/img/';
+const DATOS='https://infopronto-maker.github.io/UNO/datos/';
 const ICON='https://cdn.jsdelivr.net/npm/simple-icons@13.21.0/icons/';
-const CIUDADES={bogota:'Bogotá',medellin:'Medellín',cali:'Cali',barranquilla:'Barranquilla',cartagena:'Cartagena'};
+const EN_ARCHIVOS=['bucaramanga'];
+const CIUDADES={bogota:'Bogotá',medellin:'Medellín',cali:'Cali',barranquilla:'Barranquilla',cartagena:'Cartagena',bucaramanga:'Bucaramanga'};
 const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const clave=s=>String(s||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().replace(/[^a-z0-9]+/g,'-').replace(/^-|-$/g,'');
 
@@ -113,10 +115,45 @@ function ficha(l,d,json){
     +'</div>';
 }
 
+async function archivo(ruta){
+  const q=await fetch(DATOS+ruta,{cf:{cacheTtl:600,cacheEverything:true}});
+  if(q.status===404)return null;
+  if(!q.ok)throw new Error('sin archivo');
+  return q.json();
+}
+
 async function leer(pais,ciudad,slug){
+  if(EN_ARCHIVOS.includes(ciudad)){
+    const carpeta=pais+'/'+ciudad+'/';
+    const g=await archivo(carpeta+slug.slice(-1)+'.json');
+    const f=g&&g.find(x=>x[0]===slug);
+    if(!f)return null;
+    const i=await archivo(carpeta+'indice.json');
+    return {nombre:f[1],categoria:f[2],subcategoria:f[3],direccion:f[4],lat:f[5],lng:f[6],telefonos:['+57'+f[7]],redes:f[8],
+      ciudad:ciudad,estado:'publicado',actualizado_en:i?i.fecha+'T12:00:00Z':null};
+  }
   const q=await fetch(SB+'/rest/v1/lugares?pais=eq.'+pais+'&ciudad=eq.'+ciudad+'&slug=eq.'+slug+'&estado=in.(publicado,verificado_fuentes,reclamado)&prueba=eq.false&select=*',{headers:{apikey:KEY,Authorization:'Bearer '+KEY}});
   if(!q.ok)throw new Error('sin base');
   return (await q.json())[0]||null;
+}
+
+const alterno=json=>'<link rel="alternate" type="application/json" href="'+esc(json)+'">';
+
+// Pagina completa para las fichas que viven en archivos
+function pagina(l,d,dir){
+  const json=dir+'.json';
+  const titulo=d.nombre+' · '+d.tipo+' en '+d.ciudad;
+  const resumen=d.tipo+' en '+d.ciudad+' · '+d.direccion+'. '+d.estado;
+  const ld={'@context':'https://schema.org','@type':'LocalBusiness',name:d.nombre,url:dir,telephone:d.telefono,
+    address:{'@type':'PostalAddress',streetAddress:d.direccion,addressLocality:d.ciudad,addressCountry:'CO'},
+    geo:{'@type':'GeoCoordinates',latitude:d.latitud,longitude:d.longitud}};
+  return '<!doctype html><html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">'
+    +'<title>'+esc(titulo)+'</title><meta name="description" content="'+esc(resumen)+'">'
+    +'<meta property="og:title" content="'+esc(titulo)+'"><meta property="og:description" content="'+esc(resumen)+'">'
+    +'<link rel="canonical" href="'+esc(dir)+'">'+alterno(json)
+    +'<script type="application/ld+json">'+JSON.stringify(ld).replace(/</g,'\\u003c')+'</script>'
+    +'<style>*{box-sizing:border-box}body{margin:0 auto;background:#f5f5f7;color:#0a0a2a;font-family:-apple-system,sans-serif}'+CSS+'</style></head><body>'
+    +ficha(l,d,json)+'<p style="text-align:center"><a href="/">Ir a UNO</a></p>'+JS+'</body></html>';
 }
 
 export default {
@@ -131,12 +168,25 @@ export default {
       try{
         const l=await leer(m[1],m[2],m[3]);
         if(!l)return new Response('{"error":"No encontrado"}',{status:404,headers:h});
-        const pagina=u.origin+'/'+m[1]+'/'+m[2]+'/'+m[3];
-        h['Link']='<'+pagina+'>; rel="canonical"';
-        return new Response(JSON.stringify(datos(l,pagina),null,2),{headers:h});
+        const dir=u.origin+'/'+m[1]+'/'+m[2]+'/'+m[3];
+        h['Link']='<'+dir+'>; rel="canonical"';
+        return new Response(JSON.stringify(datos(l,dir),null,2),{headers:h});
       }catch(e){
         return new Response('{"error":"No disponible"}',{status:503,headers:h});
       }
+    }
+
+    const p=ruta.split('/').filter(Boolean);
+    const esFicha=p.length===3&&p.every(s=>/^[a-z0-9-]+$/.test(s));
+
+    if(req.method==='GET'&&esFicha&&EN_ARCHIVOS.includes(p[1])){
+      try{
+        const l=await leer(p[0],p[1],p[2]);
+        if(l){
+          const dir=u.origin+'/'+p.join('/');
+          return new Response(pagina(l,datos(l,dir),dir),{headers:{'Content-Type':'text/html; charset=utf-8'}});
+        }
+      }catch(e){}
     }
 
     const res=await base.fetch(req,env,ctx);
@@ -148,9 +198,7 @@ export default {
       return new Response(await res.text()+'\n\n## Datos de cada negocio\nAgregue .json a la dirección de una ficha (/co/ciudad/negocio.json). Entregue a la persona el enlace de "pagina_para_personas".\n',{status:200,headers:h});
     }
 
-    const p=ruta.split('/').filter(Boolean);
-    if(p.length!==3||!p.every(s=>/^[a-z0-9-]+$/.test(s))
-      ||!(res.headers.get('Content-Type')||'').includes('text/html'))return res;
+    if(!esFicha||!(res.headers.get('Content-Type')||'').includes('text/html'))return res;
     const original=res.clone();
     try{
       const l=await leer(p[0],p[1],p[2]);
@@ -158,11 +206,11 @@ export default {
       const html=await res.text();
       const patron=/<a class="logo"[\s\S]*?(<p class="pie">[\s\S]*?Ver más negocios en [^<]*<\/a><\/p>)/;
       if(!patron.test(html))return original;
-      const pagina=u.origin+'/'+p.join('/');
-      const json=pagina+'.json';
-      const d=datos(l,pagina);
+      const dir=u.origin+'/'+p.join('/');
+      const json=dir+'.json';
+      const d=datos(l,dir);
       const nuevo=html.replace(patron,(todo,pie)=>ficha(l,d,json)+pie+JS)
-        .replace('</head>',()=>'<link rel="alternate" type="application/json" href="'+esc(json)+'"><style>'+CSS+'</style></head>');
+        .replace('</head>',()=>alterno(json)+'<style>'+CSS+'</style></head>');
       const h=new Headers(res.headers);
       h.delete('Content-Length');
       return new Response(nuevo,{status:200,headers:h});
