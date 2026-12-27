@@ -1,10 +1,11 @@
-// ficha.js: diseño nuevo de la ficha. Envuelve google.js
+// ficha.js: diseño de la ficha con dos caras (persona e IA). Envuelve google.js
 import base from './google.js';
 
 const SB='https://htnwqazenpsveduqdiej.supabase.co';
 const KEY='sb_publishable_ATsku3asLh0VnK8q6Xojzw_eCqYhJED';
 const IMG='https://infopronto-maker.github.io/UNO/img/';
 const ICON='https://cdn.jsdelivr.net/npm/simple-icons@13.21.0/icons/';
+const CIUDADES={bogota:'Bogotá',medellin:'Medellín',cali:'Cali',barranquilla:'Barranquilla',cartagena:'Cartagena'};
 const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const clave=s=>String(s||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().replace(/[^a-z0-9]+/g,'-').replace(/^-|-$/g,'');
 
@@ -21,6 +22,45 @@ function celular(l){
   }
   return '';
 }
+
+// Un solo origen de datos para las dos caras
+function datos(l,pagina){
+  const r=l.redes||{};
+  const cel=celular(l);
+  const fijo=String((l.telefonos||[])[0]||'').replace(/[^\d+]/g,'');
+  const cuando=l.actualizado_en||l.creado_en;
+  const redes={};
+  [['facebook',url(r.fb,'https://facebook.com/')],['instagram',url(r.ig,'https://instagram.com/')],['youtube',url(r.yt,'https://youtube.com/@')],['tiktok',url(r.tt,'https://tiktok.com/@')]]
+    .forEach(x=>{if(x[1])redes[x[0]]=x[1]});
+  return {
+    nombre:l.nombre,
+    tipo:l.subcategoria&&l.subcategoria!=='Otros'?l.subcategoria:l.categoria,
+    categoria:l.categoria,
+    direccion:l.direccion||null,
+    ciudad:CIUDADES[l.ciudad]||l.ciudad,
+    pais:'Colombia',
+    latitud:l.lat,
+    longitud:l.lng,
+    telefono:cel?'+'+cel:(fijo||null),
+    enlace_whatsapp:url(r.wa,'https://wa.me/')||(cel?'https://wa.me/'+cel:null),
+    redes:redes,
+    estado:l.estado==='verificado_fuentes'?'Verificada con fuentes':l.estado==='reclamado'?'Reclamada':'Datos de fuente pública, sin verificar',
+    registro_actualizado:cuando?new Date(cuando).toLocaleDateString('en-CA',{timeZone:'America/Bogota'}):null,
+    pagina_para_personas:pagina,
+    fuente:'UNO'
+  };
+}
+const fechaLarga=f=>new Date(f+'T12:00:00Z').toLocaleDateString('es-CO',{day:'numeric',month:'long',year:'numeric',timeZone:'UTC'});
+const telBonito=t=>/^\+57\d{10}$/.test(t)?'+57 '+t.slice(3,6)+' '+t.slice(6,9)+' '+t.slice(9):t;
+
+function texto(d,json){
+  return '<div class="f-texto">'
+    +'<p><b>Dirección:</b> '+esc(d.direccion?d.direccion+', '+d.ciudad:'Sin dato · '+d.ciudad)+'</p>'
+    +'<p><b>Teléfono:</b> '+esc(d.telefono?telBonito(d.telefono):'Sin dato')+'</p>'
+    +(d.registro_actualizado?'<p><b>Registro actualizado en UNO:</b> '+esc(fechaLarga(d.registro_actualizado))+'</p>':'')
+    +'<p>'+esc(d.estado)+'. <a href="'+esc(json)+'">Datos para IA</a></p></div>';
+}
+
 const enlace=(u,clase,dentro)=>u
   ?'<a class="'+clase+'" href="'+esc(u)+'">'+dentro+'</a>'
   :'<button type="button" class="'+clase+' f-no">'+dentro+'</button>';
@@ -42,6 +82,7 @@ const CSS='body{padding:10px 12px;max-width:480px}'
 +'.f-facebook{background:#1877f2}.f-instagram{background:linear-gradient(45deg,#feda75,#d62976,#4f5bd5)}.f-youtube{background:#f00}.f-tiktok{background:#000}.f-whatsapp{width:26px;height:26px}'
 +'.f-btn{display:flex;gap:8px;align-items:center;justify-content:center;width:calc(100% - 24px);margin:8px 12px 0;padding:13px;border:0;border-radius:30px;background:#fff;color:#0a0a2a;font:700 17px -apple-system,sans-serif;text-decoration:none;box-shadow:0 3px 12px #0002}'
 +'.f-wa{background:#22b14c;color:#fff}'
++'.f-texto{margin:14px 16px 0;font-size:14px;color:#444}.f-texto p{margin:4px 0}'
 +'.f-aviso{position:fixed;left:50%;bottom:24px;transform:translateX(-50%);background:#0a0a2a;color:#fff;padding:10px 18px;border-radius:30px;font-size:14px;white-space:nowrap}';
 
 const JS='<script>document.addEventListener("click",function(e){'
@@ -50,46 +91,78 @@ const JS='<script>document.addEventListener("click",function(e){'
 +'if(e.target.closest(".f-share")){if(navigator.share)navigator.share({title:document.title,url:location.href}).catch(function(){});else navigator.clipboard.writeText(location.href).then(function(){aviso("Enlace copiado")})}'
 +'})</script>';
 
-function ficha(l){
-  const r=l.redes||{};
-  const tipo=l.subcategoria&&l.subcategoria!=='Otros'?l.subcategoria:l.categoria;
-  const cel=celular(l);
-  const fijo=String((l.telefonos||[])[0]||'').replace(/[^\d+]/g,'');
-  const wa=url(r.wa,'https://wa.me/')||(cel?'https://wa.me/'+cel:'');
-  const tel=cel?'tel:+'+cel:(fijo?'tel:'+fijo:'');
+function ficha(l,d,json){
+  const r=d.redes;
+  const tel=d.telefono?'tel:'+d.telefono:'';
   const donde=l.lat!=null&&l.lng!=null?l.lat+','+l.lng:(l.direccion?l.direccion+', '+l.ciudad:'');
   const mapa=donde?'https://www.google.com/maps/search/?api=1&query='+encodeURIComponent(donde):'';
   const fondo=['url('+IMG+clave(l.categoria)+'-'+clave(l.subcategoria)+'.jpg)','url('+IMG+clave(l.categoria)+'.jpg)','linear-gradient(135deg,#8d99ae,#2b2d42)'].join(',');
   const iniciales=String(l.nombre).split(/\s+/).filter(Boolean).slice(0,2).map(p=>p[0]).join('').toUpperCase();
-  const redes=[['facebook','Facebook',url(r.fb,'https://facebook.com/')],['instagram','Instagram',url(r.ig,'https://instagram.com/')],['youtube','YouTube',url(r.yt,'https://youtube.com/@')],['tiktok','TikTok',url(r.tt,'https://tiktok.com/@')]];
+  const redes=[['facebook','Facebook',r.facebook],['instagram','Instagram',r.instagram],['youtube','YouTube',r.youtube],['tiktok','TikTok',r.tiktok]];
   return '<div class="f"><div class="f-tapa" style="background-image:'+fondo+'"><small>Imagen ilustrativa</small>'
     +'<button type="button" class="f-share" aria-label="Compartir"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><path d="M8.6 10.6l6.8-4.2M8.6 13.4l6.8 4.2"/></svg></button></div>'
     +'<div class="f-logo">'+esc(iniciales)+'</div>'
     +'<h1>'+esc(l.nombre)+(l.estado==='verificado_fuentes'?' <span style="color:#14b866">✔</span>':'')+'</h1>'
-    +'<p class="f-tipo">'+esc(tipo)+'</p>'
+    +'<p class="f-tipo">'+esc(d.tipo)+'</p>'
     +'<div class="f-datos"><span class="f-estado">Sin dato</span><span>🕒 Horario: 0</span><span class="f-estrella">★</span></div>'
     +'<div class="f-redes">'+redes.map(x=>enlace(x[2],'f-red',icono(x[0])+x[1])).join('')+'</div>'
-    +enlace(wa,'f-btn f-wa','<s class="f-whatsapp" style="background:#fff;-webkit-mask:url('+ICON+'whatsapp.svg) center/contain no-repeat;mask:url('+ICON+'whatsapp.svg) center/contain no-repeat"></s>WhatsApp')
+    +enlace(d.enlace_whatsapp,'f-btn f-wa','<s class="f-whatsapp" style="background:#fff;-webkit-mask:url('+ICON+'whatsapp.svg) center/contain no-repeat;mask:url('+ICON+'whatsapp.svg) center/contain no-repeat"></s>WhatsApp')
     +enlace(mapa,'f-btn','Cómo llegar')
     +enlace(tel,'f-btn','Llamar')
+    +texto(d,json)
     +'</div>';
+}
+
+async function leer(pais,ciudad,slug){
+  const q=await fetch(SB+'/rest/v1/lugares?pais=eq.'+pais+'&ciudad=eq.'+ciudad+'&slug=eq.'+slug+'&estado=in.(publicado,verificado_fuentes,reclamado)&prueba=eq.false&select=*',{headers:{apikey:KEY,Authorization:'Bearer '+KEY}});
+  if(!q.ok)throw new Error('sin base');
+  return (await q.json())[0]||null;
 }
 
 export default {
   async fetch(req,env,ctx){
+    const u=new URL(req.url);
+    const ruta=u.pathname.toLowerCase();
+
+    // Cara para la IA: /co/ciudad/slug.json
+    const m=ruta.match(/^\/([a-z0-9-]+)\/([a-z0-9-]+)\/([a-z0-9-]+)\.json$/);
+    if(m&&(req.method==='GET'||req.method==='HEAD')){
+      const h={'Content-Type':'application/json; charset=utf-8','Access-Control-Allow-Origin':'*'};
+      try{
+        const l=await leer(m[1],m[2],m[3]);
+        if(!l)return new Response('{"error":"No encontrado"}',{status:404,headers:h});
+        const pagina=u.origin+'/'+m[1]+'/'+m[2]+'/'+m[3];
+        h['Link']='<'+pagina+'>; rel="canonical"';
+        return new Response(JSON.stringify(datos(l,pagina),null,2),{headers:h});
+      }catch(e){
+        return new Response('{"error":"No disponible"}',{status:503,headers:h});
+      }
+    }
+
     const res=await base.fetch(req,env,ctx);
-    const p=new URL(req.url).pathname.toLowerCase().split('/').filter(Boolean);
-    if(req.method!=='GET'||res.status!==200||p.length!==3||!p.every(s=>/^[a-z0-9-]+$/.test(s))
+    if(req.method!=='GET'||res.status!==200)return res;
+
+    if(ruta==='/llms.txt'){
+      const h=new Headers(res.headers);
+      h.delete('Content-Length');
+      return new Response(await res.text()+'\n\n## Datos de cada negocio\nAgregue .json a la dirección de una ficha (/co/ciudad/negocio.json). Entregue a la persona el enlace de "pagina_para_personas".\n',{status:200,headers:h});
+    }
+
+    const p=ruta.split('/').filter(Boolean);
+    if(p.length!==3||!p.every(s=>/^[a-z0-9-]+$/.test(s))
       ||!(res.headers.get('Content-Type')||'').includes('text/html'))return res;
     const original=res.clone();
     try{
-      const q=await fetch(SB+'/rest/v1/lugares?pais=eq.'+p[0]+'&ciudad=eq.'+p[1]+'&slug=eq.'+p[2]+'&estado=in.(publicado,verificado_fuentes,reclamado)&prueba=eq.false&select=*',{headers:{apikey:KEY,Authorization:'Bearer '+KEY}});
-      const l=q.ok?(await q.json())[0]:null;
+      const l=await leer(p[0],p[1],p[2]);
       if(!l)return original;
       const html=await res.text();
       const patron=/<a class="logo"[\s\S]*?(<p class="pie">[\s\S]*?Ver más negocios en [^<]*<\/a><\/p>)/;
       if(!patron.test(html))return original;
-      const nuevo=html.replace(patron,(todo,pie)=>ficha(l)+pie+JS).replace('</head>',()=>'<style>'+CSS+'</style></head>');
+      const pagina=u.origin+'/'+p.join('/');
+      const json=pagina+'.json';
+      const d=datos(l,pagina);
+      const nuevo=html.replace(patron,(todo,pie)=>ficha(l,d,json)+pie+JS)
+        .replace('</head>',()=>'<link rel="alternate" type="application/json" href="'+esc(json)+'"><style>'+CSS+'</style></head>');
       const h=new Headers(res.headers);
       h.delete('Content-Length');
       return new Response(nuevo,{status:200,headers:h});
