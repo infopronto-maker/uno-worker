@@ -1,4 +1,4 @@
-// archivos.js: lista y sitemap de las ciudades que viven en archivos. Envuelve marca.js
+// archivos.js: lista y sitemap de ciudades en archivos, y foto al compartir fichas. Envuelve marca.js
 import base from './marca.js';
 
 const DATOS='https://infopronto-maker.github.io/UNO/datos/co/';
@@ -54,12 +54,20 @@ export default {
       }catch(e){}
     }
     const res=await base.fetch(req,env,ctx);
-    if(req.method!=='GET'||res.status!==200||(ruta!=='/'&&ruta!=='/robots.txt'))return res;
+    const esFicha=/^\/co\/[a-z0-9-]+\/[a-z0-9-]+$/.test(ruta);
+    if(req.method!=='GET'||res.status!==200||(ruta!=='/'&&ruta!=='/robots.txt'&&!esFicha))return res;
+    if(esFicha&&!(res.headers.get('Content-Type')||'').includes('text/html'))return res;
     const h=new Headers(res.headers);
     h.delete('Content-Length');
     let t=await res.text();
     if(ruta==='/robots.txt'){
       t+='\n'+Object.keys(CIUDADES).map(c=>'Sitemap: '+u.origin+'/sitemap-'+c+'.xml').join('\n')+'\n';
+    }else if(esFicha){
+      const m=t.match(/url\((https:\/\/infopronto-maker\.github\.io\/UNO\/img\/[^)]+)\),url\(([^)]+)\)/);
+      if(m&&!t.includes('og:image')){
+        const foto=m[1].endsWith('-otros.jpg')?m[2]:m[1];
+        t=t.replace('</head>',()=>'<meta property="og:image" content="'+foto+'"><meta name="twitter:card" content="summary_large_image"></head>');
+      }
     }else{
       const enlaces=Object.keys(CIUDADES).map(c=>'<a href="/co/'+c+'">Negocios en '+CIUDADES[c]+'</a>').join(' · ');
       t=t.replace('</body>',()=>'<p style="text-align:center;margin:16px 0 90px">'+enlaces+'</p></body>');
