@@ -1,17 +1,31 @@
-// abierto.js: muestra Abierto o Cerrado segun el horario. Envuelve activar.js
+// abierto.js: estado corto y portada con logo grande. Envuelve activar.js
 import base from './activar.js';
 
-const HORARIO=/Horario: (Lun a vie|Lun a sáb|Todos los días), (\d{1,2}) (a\. m\.|p\. m\.|m\.) a (\d{1,2}) (a\. m\.|p\. m\.|m\.)/;
+const HORARIO=/<span[^>]*>[^<]*Horario: (Lun a vie|Lun a sáb|Todos los días), (\d{1,2}) (a\. m\.|p\. m\.|m\.) a (\d{1,2}) (a\. m\.|p\. m\.|m\.)[^<]*<\/span>/;
+const DIAS=['domingo','lunes','martes','miércoles','jueves','viernes','sábado'];
 const hora=(n,t)=>t==='m.'?12:(n%12)+(t==='p. m.'?12:0);
+const bonito=h=>h===12?'12:00 m.':(h%12||12)+':00 '+(h<12?'a. m.':'p. m.');
 
-function abierto(dias,abre,cierra){
+function estado(dias,abre,cierra){
   const ahora=new Date(Date.now()-5*3600000); // hora de Colombia
   const h=ahora.getUTCHours()+ahora.getUTCMinutes()/60;
   const hoy=ahora.getUTCDay();
   const atiende=d=>dias==='Todos los días'||(d>=1&&d<=(dias==='Lun a vie'?5:6));
-  if(cierra>abre)return atiende(hoy)&&h>=abre&&h<cierra;
-  return (atiende(hoy)&&h>=abre)||(atiende((hoy+6)%7)&&h<cierra);
+  const si=cierra>abre
+    ?atiende(hoy)&&h>=abre&&h<cierra
+    :(atiende(hoy)&&h>=abre)||(atiende((hoy+6)%7)&&h<cierra);
+  if(si)return {si:true,texto:'hasta las '+bonito(cierra)};
+  if(atiende(hoy)&&h<abre)return {si:false,texto:'abre hoy '+bonito(abre)};
+  let k=1;
+  while(k<7&&!atiende((hoy+k)%7))k++;
+  return {si:false,texto:'abre '+(k===1?'mañana':'el '+DIAS[(hoy+k)%7])+' '+bonito(abre)};
 }
+
+const CSS='<style>.f-tapa{height:clamp(200px,34vh,300px)!important}'
++'.f-tapa::after{content:"";position:absolute;left:-10%;right:-10%;bottom:-34px;height:60px;background:#fff;border-radius:50%}'
++'.f-logo{width:132px!important;height:132px!important;margin-top:-108px!important;box-shadow:0 8px 18px #0004;background:#fff}'
++'.f-datos{flex-wrap:nowrap!important;gap:8px!important;font-size:14px!important;white-space:nowrap}'
++'.f-sep{color:#ccc}</style>';
 
 export default {
   async fetch(req,env,ctx){
@@ -20,10 +34,11 @@ export default {
     const html=await res.clone().text();
     const m=html.match(HORARIO);
     if(!m)return res;
-    const si=abierto(m[1],hora(+m[2],m[3]),hora(+m[4],m[5]));
-    const marca='<span style="background:'+(si?'#e4f4ea;color:#0f7a42':'#fdeaea;color:#b00020')+';border-radius:20px;padding:4px 12px;font-weight:700">'+(si?'Abierto':'Cerrado')+'</span>';
+    const e=estado(m[1],hora(+m[2],m[3]),hora(+m[4],m[5]));
+    const nuevo='<span style="background:'+(e.si?'#e4f4ea;color:#0f7a42':'#fdeaea;color:#b00020')+';border-radius:20px;padding:4px 10px;font-weight:700">● '+(e.si?'Abierto':'Cerrado')+'</span>'
+      +'<span class="f-sep">|</span><span>🕒 '+e.texto+'</span><span class="f-sep">|</span>';
     const h=new Headers(res.headers);
     h.delete('Content-Length');
-    return new Response(html.replace(/<span[^>]*>[^<]*Horario: /,t=>marca+t),{status:200,headers:h});
+    return new Response(html.replace(HORARIO,()=>nuevo).replace('</head>',()=>CSS+'</head>'),{status:200,headers:h});
   }
 };
