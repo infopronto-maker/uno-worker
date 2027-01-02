@@ -45,6 +45,26 @@ async function rpc(f,b){
   return q.json();
 }
 
+function limpio(s){
+  return s.replace(/&#(\d+);/g,(t,n)=>String.fromCodePoint(+n)).replace(/&#x([0-9a-f]+);/gi,(t,n)=>String.fromCodePoint(parseInt(n,16))).replace(/&quot;/g,'"').replace(/&lt;/g,'<').replace(/&gt;/g,'>').replace(/&amp;/g,'&').trim();
+}
+
+function meta(html,nombre){
+  const etiqueta=(html.match(new RegExp('<meta[^>]*(?:property|name)="'+nombre+'"[^>]*>','i'))||[''])[0];
+  return limpio((etiqueta.match(/content="([^"]*)"/i)||['',''])[1]);
+}
+
+function primerMensaje(html,ruta,enlace){
+  const titulo=meta(html,'og:title')||limpio((html.match(/<title>([^<]*)<\/title>/i)||['',''])[1]);
+  const nombre=titulo.split(/\s+[·|—–]\s+/)[0];
+  const desc=meta(html,'og:description')||meta(html,'description');
+  const d=desc.split('·')[0].trim().match(/^(.{3,40}?) en (.{3,30})$/);
+  const slug=ruta.split('/')[1];
+  const ciudad=d?d[2]:slug.charAt(0).toUpperCase()+slug.slice(1).replace(/-/g,' ');
+  const categoria=d?d[1].toLowerCase():'negocios como el tuyo';
+  return 'Hola '+nombre+', creamos la ficha técnica de tu local en UNO para que inteligencias artificiales como ChatGPT y Gemini puedan recomendarte cuando alguien busque '+categoria+' en '+ciudad+'. Revisa si tus horarios y datos están bien aquí y actívalo gratis:\n'+enlace;
+}
+
 function pagina(cuerpo,extra){
   return new Response('<!doctype html><html lang="es"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex"><title>UNO</title><body style="font:18px -apple-system,sans-serif;text-align:center;padding:60px 20px;color:#0a0a2a">'+cuerpo+'</body></html>',{headers:Object.assign({'Content-Type':'text/html; charset=utf-8','Cache-Control':'no-store'},extra||{})});
 }
@@ -76,7 +96,7 @@ export default {
         if(!numero)return pagina('<p>Esta ficha no tiene WhatsApp.</p><p><a href="/'+ruta+'">Volver</a></p>');
         const clave=await rpc('enlace_dueno',{p_admin:admin,p_ruta:ruta});
         if(!clave)return pagina('<p>Este iPhone no está autorizado.</p>');
-        const mensaje='Hola. Esta es la ficha de su negocio en UNO. Véala y actívela gratis aquí:\n'+u.origin+'/'+ruta+'?dueno='+clave+'\nSi no quiere que aparezca, ahí mismo puede borrarla.';
+        const mensaje=primerMensaje(texto,ruta,u.origin+'/'+ruta+'?dueno='+clave);
         return pagina('<p>WhatsApp del negocio:<br><b>+'+numero+'</b></p><a style="'+BOTON+'" href="https://wa.me/'+numero+'?text='+encodeURIComponent(mensaje)+'">Abrir WhatsApp</a><p><a href="/'+ruta+'">Volver</a></p>');
       }catch(e){return pagina('<p>No se pudo crear el enlace.</p><p><a href="/'+ruta+'">Volver</a></p>')}
     }
