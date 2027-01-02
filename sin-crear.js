@@ -9,7 +9,7 @@ const FICHA=/^\/(co\/[a-z0-9-]+\/[a-z0-9-]+)$/;
 const BOTON='display:block;width:100%;box-sizing:border-box;border:0;border-radius:30px;background:#0f7a42;color:#fff;font:700 17px -apple-system,sans-serif;padding:16px;text-align:center;text-decoration:none';
 
 const DUENO=`<style>button.o-aviso{display:block;width:100%;box-sizing:border-box;border:0;border-radius:30px;background:#0f7a42;color:#fff;font:700 17px -apple-system,sans-serif;padding:16px;margin:0 0 10px;text-align:center}
-#o-panel{margin:0 0 12px}</style>
+#o-panel{margin:0 0 12px}#o-no{display:none!important}</style>
 <script>(function(){
 var D=window.UNO;
 if(!D||D.activada)return;
@@ -28,7 +28,13 @@ f.before(p);
 for(var n=f.nextElementSibling;n;n=n.nextElementSibling){
   if(/^(P|SMALL|FOOTER)$/.test(n.tagName))n.style.display='none';
 }
+var r=document.createElement('p');
+r.textContent='¿No quiere aparecer? Responda nuestro mensaje de WhatsApp y retiramos su ficha.';
+r.style.cssText='text-align:center;font-size:13px;color:#666';
+f.after(r);
 function revisar(){
+  var l=document.querySelectorAll('button');
+  for(var i=0;i<l.length;i++){if(/^\\s*ahora no\\s*$/i.test(l[i].textContent)&&l[i].style.display!=='none')l[i].style.display='none'}
   var x=buscar();
   if(x&&x.style.display!=='none')x.style.display='none';
   var v=x?'':'none';
